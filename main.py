@@ -5,6 +5,10 @@ import json
 import os
 from datetime import datetime
 from fastapi.middleware.cors import CORSMiddleware
+from dotenv import load_dotenv
+
+# ✅ Load environment variables (for local + Render)
+load_dotenv()
 
 app = FastAPI(title="Task 2 - Review Prediction API")
 
@@ -17,11 +21,11 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")  # must be set
+# ✅ OpenRouter Config
+OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
 MODEL = "mistralai/mistral-7b-instruct"
 
 DATA_FILE = "../data/submissions.json"
-
 
 # ✅ Request model
 class ReviewRequest(BaseModel):
@@ -46,28 +50,39 @@ def save_submission(entry):
         json.dump(data, f, indent=4)
 
 
-# ✅ Call AI
+# ✅ ✅ FIXED OPENROUTER API CALL (THIS FIXES YOUR 401 ERROR)
 def get_openrouter_response(prompt):
+    if not OPENROUTER_API_KEY:
+        return "ERROR: OpenRouter API Key is missing"
+
     url = "https://openrouter.ai/api/v1/chat/completions"
 
     headers = {
         "Authorization": f"Bearer {OPENROUTER_API_KEY}",
         "Content-Type": "application/json",
-        "HTTP-Referer": "http://localhost",
-        "X-Title": "Fynd Task 2"
+        "HTTP-Referer": "https://fynd-task2-backend.onrender.com",
+        "X-Title": "Fynd AI Intern Task"
     }
 
     data = {
         "model": MODEL,
-        "messages": [{"role": "user", "content": prompt}]
+        "messages": [
+            {"role": "system", "content": "You are an expert product review analyst."},
+            {"role": "user", "content": prompt}
+        ]
     }
 
-    response = requests.post(url, headers=headers, json=data)
+    try:
+        response = requests.post(url, headers=headers, json=data, timeout=30)
 
-    if response.status_code == 200:
-        return response.json()["choices"][0]["message"]["content"]
-    else:
-        return f"ERROR: {response.text}"
+        if response.status_code == 200:
+            result = response.json()
+            return result["choices"][0]["message"]["content"]
+        else:
+            return f"ERROR: {response.status_code} - {response.text}"
+
+    except Exception as e:
+        return f"ERROR: AI request failed - {str(e)}"
 
 
 # ✅ USER API
